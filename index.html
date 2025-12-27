@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>农业知识闯关</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+/* —— 全局变量 —— */
+:root{
+  --theme:#2ecc71;
+  --bg:#f7f9fa;
+  --wrong:#e74c3c;
+  --right:#27ae60;
+  --text:#333;
+  --radius:12px;
+  font-size:16px;
+}
+*{
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+}
+body{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:100vh;
+  background:var(--bg);
+  color:var(--text);
+}
+/* —— 容器 —— */
+#app{
+  width:100%;
+  max-width:480px;
+  background:#fff;
+  border-radius:var(--radius);
+  box-shadow:0 8px 24px rgba(0,0,0,.06);
+  padding:24px;
+}
+/* —— 通用按钮 —— */
+button{
+  width:100%;
+  padding:14px;
+  border:none;
+  border-radius:var(--radius);
+  background:var(--theme);
+  color:#fff;
+  font-size:1rem;
+  cursor:pointer;
+  transition:.25s;
+}
+button:hover{opacity:.9;}
+button[disabled]{background:#bbb;cursor:not-allowed;}
+/* —— 首页 —— */
+.home{text-align:center;}
+.home h1{margin-bottom:12px;font-size:1.8rem;}
+.home p{margin-bottom:24px;color:#666;}
+/* —— 题目区 —— */
+.card{display:none;}
+.card.active{display:block;}
+.card h3{margin-bottom:16px;font-size:1.2rem;}
+.card .options{margin-bottom:20px;}
+.card .options li{
+  list-style:none;
+  padding:12px 16px;
+  margin-bottom:10px;
+  border:1px solid #e0e0e0;
+  border-radius:var(--radius);
+  cursor:pointer;
+  transition:.2s;
+}
+.card .options li:hover{border-color:var(--theme);}
+.card .options li.selected{
+  border-color:var(--theme);
+  background:rgba(46,204,113,.08);
+}
+.card .options li.correct{
+  border-color:var(--right);
+  background:rgba(39,174,96,.08);
+}
+.card .options li.wrong{
+  border-color:var(--wrong);
+  background:rgba(231,76,60,.08);
+}
+/* —— 结果页 —— */
+.result{text-align:center;display:none;}
+.result h2{margin-bottom:12px;}
+.result .score{font-size:2.2rem;font-weight:700;color:var(--theme);}
+.result .wrong-list{
+  margin-top:24px;
+  text-align:left;
+  max-height:200px;
+  overflow:auto;
+}
+.result .wrong-list li{
+  margin-bottom:8px;
+  padding:8px;
+  background:#ffeaea;
+  border-radius:var(--radius);
+  font-size:.9rem;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- 首页 -->
+  <div class="home" id="home">
+    <h1>农业知识闯关</h1>
+    <p>共 <span id="total"></span> 题，答对即可通关！</p>
+    <button onclick="start()">开始闯关</button>
+  </div>
+
+  <!-- 题目卡片 -->
+  <div class="card" id="card">
+    <h3 id="questionTitle"></h3>
+    <ul class="options" id="options"></ul>
+    <button id="nextBtn" onclick="next()" disabled>下一题</button>
+  </div>
+
+  <!-- 结果页 -->
+  <div class="result" id="result">
+    <h2>闯关完成！</h2>
+    <div class="score">得分：<span id="score"></span>/<span id="total2"></span></div>
+    <ul class="wrong-list" id="wrongList"></ul>
+    <button onclick="location.reload()">再玩一次</button>
+  </div>
+</div>
+
+<script>
+/* ===== 1. 题库（可随意增删改） ===== */
+const questionBank = [
+  {
+    q: "水稻的主要虫害是？",
+    opts: ["稻飞虱","蚜虫","红蜘蛛","斜纹夜蛾"],
+    ans: 0
+  },
+  {
+    q: "下列哪种肥料属于有机肥？",
+    opts: ["尿素","复合肥","鸡粪","氯化钾"],
+    ans: 2
+  },
+  {
+    q: "‘一带一路’农业合作优先领域不包括？",
+    opts: ["科技","贸易","金融","军事"],
+    ans: 3
+  },
+  {
+    q: "冬小麦适宜的播种温度大约是？",
+    opts: ["5℃","16-18℃","25℃","30℃"],
+    ans: 1
+  },
+  {
+    q: "无人机植保中，RTK 技术主要解决？",
+    opts: ["续航","定位精度","图像识别","载药量"],
+    ans: 1
+  }
+];
+
+/* ===== 2. 全局变量 ===== */
+let idx = 0;                // 当前题号
+let score = 0;              // 得分
+let selected = null;        // 当前选中答案
+let wrongs = [];            // 错题记录
+
+/* ===== 3. 初始化 ===== */
+document.getElementById('total').textContent = questionBank.length;
+document.getElementById('total2').textContent = questionBank.length;
+
+function start(){
+  document.getElementById('home').style.display = 'none';
+  document.getElementById('card').classList.add('active');
+  renderQuestion();
+}
+
+function renderQuestion(){
+  selected = null;
+  const data = questionBank[idx];
+  document.getElementById('questionTitle').textContent = `第 ${idx+1} 题. ${data.q}`;
+  const ul = document.getElementById('options');
+  ul.innerHTML = '';
+  data.opts.forEach((opt,i)=>{
+    const li = document.createElement('li');
+    li.textContent = opt;
+    li.onclick = function(){ select(i); };
+    ul.appendChild(li);
+  });
+  document.getElementById('nextBtn').disabled = true;
+}
+
+function select(i){
+  if(selected !== null) return; // 已选则锁定
+  selected = i;
+  const data = questionBank[idx];
+  const lis = document.querySelectorAll('#options li');
+  lis[i].classList.add('selected');
+  // 立即显示对错
+  lis[data.ans].classList.add('correct');
+  if(i !== data.ans){
+    lis[i].classList.add('wrong');
+    wrongs.push({q:data.q, correct:data.opts[data.ans], yours:data.opts[i]});
+  }else{
+    score++;
+  }
+  document.getElementById('nextBtn').disabled = false;
+}
+
+function next(){
+  idx++;
+  if(idx >= questionBank.length){
+    showResult();
+  }else{
+    renderQuestion();
+  }
+}
+
+function showResult(){
+  document.getElementById('card').classList.remove('active');
+  document.getElementById('result').style.display = 'block';
+  document.getElementById('score').textContent = score;
+  const wrongBox = document.getElementById('wrongList');
+  if(wrongs.length){
+    wrongBox.innerHTML = '<b>错题回顾：</b>';
+    wrongs.forEach(item=>{
+      const li = document.createElement('li');
+      li.innerHTML = `<b>Q:</b> ${item.q}<br/><b>正确答案:</b> ${item.correct} | <b>你的选择:</b> ${item.yours}`;
+      wrongBox.appendChild(li);
+    });
+  }else{
+    wrongBox.innerHTML = '<li>全部答对，太棒了！</li>';
+  }
+}
+</script>
+
+</body>
+</html>
